@@ -37,9 +37,9 @@ def extract_hls_features(image_path):
             "h_sin_mean": float(h_sin_mean),
             "h_cos_mean": float(h_cos_mean),
             "h_concentration": float(h_concentration),
-            "l_mean": float(l.mean()),
-            "l_std": float(l.std()),
-            "s_mean": float(s.mean()),
-            "s_std": float(s.std())
+            "l_mean": float(l_mean),
+            "l_std": float(l_std),
+            "s_mean": float(s_mean),
+            "s_std": float(s_std)
         }
 
