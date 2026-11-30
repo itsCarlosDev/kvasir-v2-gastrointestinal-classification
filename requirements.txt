@@ -1,0 +1,8 @@
+scikit-learn
+pandas
+numpy
+Pillow
+matplotlib
+kagglehub
+opencv-python-headless
+ipykernel
