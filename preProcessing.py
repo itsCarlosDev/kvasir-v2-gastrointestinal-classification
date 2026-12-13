@@ -1,7 +1,11 @@
 import cv2
 import numpy as np
 import easyocr
+from easyocr.utils import reformat_input
 import os
+
+# Mantenir el reconeixement original per defecte.
+OCR_BATCH_SIZE = 1
 
 reader = easyocr.Reader(['en'], gpu=True, recognizer=True)
 
@@ -252,7 +256,7 @@ def validate_text(candidate, candidates, width, height):
 
 
 # Dividir la imatge en quatre seccions amb solapament.
-def detect_text(image):
+def detect_text_and_boxes(image):
     height = image.shape[0]
     width = image.shape[1]
 
@@ -270,6 +274,7 @@ def detect_text(image):
 
     candidates = []
     detected_texts = []
+    detected_boxes = []
 
     # Primer, obtenir tots els candidats amb EasyOCR.
     for region in regions:
@@ -280,11 +285,31 @@ def detect_text(image):
 
         part = image[y_start:y_end, x_start:x_end]
 
-        results = reader.readtext(
-            part,
-            min_size=3,
-            mag_ratio=3,
-            text_threshold=0.5
+        # Una sola detecció per quadrat, compartida amb el reconeixement.
+        color, gray = reformat_input(part)
+        horizontal, free = reader.detect(
+            color, min_size=3, mag_ratio=3,
+            text_threshold=0.5, reformat=False
+        )
+        horizontal, free = horizontal[0], free[0]
+
+        # Recuperar també les caixes sense reconeixement.
+        local_boxes = list(horizontal)
+        for polygon in free:
+            x, y, w, h = cv2.boundingRect(np.asarray(polygon, dtype=np.float32))
+            local_boxes.append([x, x + w, y, y + h])
+
+        for x1, x2, y1, y2 in local_boxes:
+            x1 = max(x_start, x_start + int(np.floor(x1)))
+            x2 = min(x_end, x_start + int(np.ceil(x2)))
+            y1 = max(y_start, y_start + int(np.floor(y1)))
+            y2 = min(y_end, y_start + int(np.ceil(y2)))
+            if x2 > x1 and y2 > y1:
+                detected_boxes.append([x1, x2, y1, y2])
+
+        results = reader.recognize(
+            gray, horizontal, free,
+            batch_size=OCR_BATCH_SIZE, reformat=False
         )
 
         for result in results:
@@ -310,16 +335,16 @@ def detect_text(image):
     for candidate in candidates:
         valid = validate_text(candidate, candidates, width, height)
 
-        print("Text:", candidate[4],
-              "Confidence:", round(candidate[5], 3),
-              "Valid:", valid)
-
         if valid:
             detected_texts.append([
                 candidate[0], candidate[1], candidate[2], candidate[3]
             ])
 
-    return detected_texts
+    return detected_texts, detected_boxes
+
+
+def detect_text(image):
+    return detect_text_and_boxes(image)[0]
 
 def create_green_mask(image):
     height, width = image.shape[:2]
@@ -489,11 +514,8 @@ def create_text_mask(image):
 
     height, width = image.shape[:2]
 
-    # Detectar el text amb reconeixement
-    old_boxes = detect_text(image)
-
-    # Detectar el text sense reconeixement
-    detected_boxes = detect_text_boxes(image)
+    # Reutilitzar una sola detecció per obtenir les dues llistes de caixes.
+    old_boxes, detected_boxes = detect_text_and_boxes(image)
 
     new_boxes = []
 

@@ -7,3 +7,6 @@ matplotlib
 kagglehub
 opencv-python-headless
 ipykernel
+easyocr
+torch
+torchvision

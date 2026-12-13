@@ -9,3 +9,6 @@ __pycache__/
 .ipynb_checkpoints/
 # Cache de resultados calculados
 notebooks/cache/
+
+# Pesos dels models de Deep Learning
+/results/deep_learning/*.pt
