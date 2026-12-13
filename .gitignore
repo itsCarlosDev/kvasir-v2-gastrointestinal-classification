@@ -7,3 +7,5 @@
 # Archivos temporales
 __pycache__/
 .ipynb_checkpoints/
+# Cache de resultados calculados
+notebooks/cache/
