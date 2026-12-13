@@ -17,6 +17,12 @@ Categories de classificació: `dyed-lifted-polyps`, `dyed-resection-margins`, `e
 
 El notebook d'instal·lació descarrega automàticament els datasets amb KaggleHub. No cal versionar les imatges: `data/` està exclòs de Git. Les màscares de píxels vàlids de Kvasir-v2, generades durant el preprocessament, **no són** les anotacions de pòlips de Kvasir-SEG. La descàrrega de Kvasir-SEG no implica que s'hagi entrenat o avaluat un model de segmentació.
 
+<p align="center">
+  <img src="docs/images/distribucio-classes.png" alt="Distribució de les vuit classes de Kvasir-v2" width="850">
+</p>
+
+*Figura 1. Distribució de les classes del conjunt de dades analitzat al [notebook 03](notebooks/03_deep_learning_cnn.ipynb).*
+
 ## Estructura i ordre d'execució
 
 | Fitxer o directori | Funció |
@@ -103,6 +109,19 @@ data/
 ```
 
 El preprocessament conserva les imatges originals i genera fitxers amb el mateix identificador (categoria i nom sense extensió). Es pot reprendre després d'una interrupció: el notebook omet les imatges amb la sortida i la màscara ja presents. Si es modifica l'algorisme de preprocessament, cal regenerar les sortides afectades i les característiques derivades.
+
+### Exemples visuals del preprocessament
+
+<details open>
+<summary>Imatge original, preprocessada i màscara per a cada categoria</summary>
+
+<p align="center">
+  <img src="docs/images/preprocessament.png" alt="Comparació original, preprocessada i màscara de píxels vàlids de les vuit categories" width="650">
+</p>
+
+*Figura 2. Sortida real del [notebook 00](notebooks/00_instalation.ipynb), redimensionada per al README: una imatge per categoria. Les màscares indiquen píxels vàlids, no són anotacions de lesions.*
+
+</details>
 
 ### Comprovació de dades
 
@@ -206,6 +225,26 @@ Configuració: imatges RGB de 224 × 224 sense deformar la relació d'aspecte, p
 `REUTILITZAR_MODELS = True` carrega els pesos i historials de `results/cnn_classe/` si existeixen; en cas contrari els genera. No reutilitzeu els pesos d'altres arquitectures o experiments amb configuracions diferents. Mantingueu `AVALUAR_TEST = False` fins que el model final estigui decidit.
 
 La cel·la d'exportació genera `results/prediccions_dl_val.csv` per a les dues variants de CNN.
+
+### Mostres i interpretació de la CNN
+
+<p align="center">
+  <img src="docs/images/mostra-train.png" alt="Mostra d'imatges de la partició d'entrenament" width="760">
+</p>
+
+*Figura 3. Mostra del conjunt d'entrenament després de les transformacions del notebook 03.*
+
+<p align="center">
+  <img src="docs/images/filtres-vores.png" alt="Exemple de filtres de vores verticals i horitzontals" width="760">
+</p>
+
+*Figura 4. Exemple didàctic de convolució amb filtres de vores verticals i horitzontals; no correspon a una visualització del descriptor HOG.*
+
+<p align="center">
+  <img src="docs/images/filtres-cnn.png" alt="Filtres apresos i mapes d'activació de la primera capa convolucional" width="950">
+</p>
+
+*Figura 5. Filtres 3 × 3 apresos per la CNN preprocessada (fila superior) i mapes d'activació per a una imatge d'entrenament (fila inferior). Les figures 3–5 són sortides del [notebook 03](notebooks/03_deep_learning_cnn.ipynb), no mesures de rendiment.*
 
 ## 5. Comparació final i resultats
 
