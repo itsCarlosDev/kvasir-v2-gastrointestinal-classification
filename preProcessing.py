@@ -49,6 +49,110 @@ def image_resize(image, width, height):
     image = cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
     return image
 
+# PARA QUITAR LOS CUADRADOS EN HORIZONTAL DE LA FIGURA [0]
+def create_square_mask(image):
+    height, width = image.shape[:2]
+    mask = np.zeros((height, width), dtype=np.uint8)
+
+    # Normalitzar només la còpia utilitzada per detectar els símbols.
+    detection_width = 456
+    detection_height = max(1, round(height * detection_width / width))
+    small = cv2.resize(
+        image, (detection_width, detection_height),
+        interpolation=cv2.INTER_AREA
+    )
+
+    # El mínim dels canals ajuda a separar el blanc del teixit acolorit.
+    minimum = np.min(small, axis=2).astype(np.float32)
+
+    # Limitar la cerca a la zona on apareixen els indicadors.
+    y_start = int(detection_height * 0.25)
+    y_end = int(detection_height * 0.70)
+    x_end = int(detection_width * 0.30)
+    region = minimum[y_start:y_end, :x_end]
+
+    best_score = 0.55
+    best_match = None
+
+    # Cercar el patró amb diferents mides de quadrat.
+    for size in range(3, 13):
+        template = create_square_template(size)
+
+        if template.shape[0] > region.shape[0]:
+            continue
+        if template.shape[1] > region.shape[1]:
+            continue
+
+        scores = cv2.matchTemplate(
+            region, template, cv2.TM_CCOEFF_NORMED
+        )
+
+        # Calcular les posicions relatives dels quadrats
+        x_positions = (
+            np.arange(scores.shape[1]) + round(0.5 * size)
+        ) / detection_width
+
+        y_positions = (
+            np.arange(scores.shape[0]) + y_start + 1.5 * size
+        ) / detection_height
+
+        # Comprovar la posició horitzontal
+        valid_x = (
+            (x_positions >= 0.04) &
+            (x_positions <= 0.11)
+        )
+
+        # Comprovar la posició vertical
+        valid_y = (
+            ((y_positions >= 0.30) & (y_positions <= 0.36)) |
+            ((y_positions >= 0.57) & (y_positions <= 0.64))
+        )
+
+        # Descartar les posicions incorrectes
+        scores[:, ~valid_x] = -1
+        scores[~valid_y, :] = -1
+
+        # Buscar la millor coincidència
+        _, score, _, position = cv2.minMaxLoc(scores)
+        if score >= best_score:
+            best_score = score
+            best_match = (position, size)
+
+    if best_match is None:
+        return mask
+
+    # Marcar la fila completa, inclòs l'espai de la barra.
+    (x, y), size = best_match
+    y += y_start
+
+    x_min = x + int(round(0.5 * size))
+    x_max = x + int(round(8.2 * size)) + size
+    y_min = y + size
+    y_max = y + 2 * size
+
+    # Tornar a les coordenades de la imatge original.
+    scale_x = width / detection_width
+    scale_y = height / detection_height
+
+    x_min = max(0, int(np.floor(x_min * scale_x)))
+    x_max = min(width, int(np.ceil(x_max * scale_x)))
+    y_min = max(0, int(np.floor(y_min * scale_y)))
+    y_max = min(height, int(np.ceil(y_max * scale_y)))
+
+    mask[y_min:y_max, x_min:x_max] = 255
+    return mask
+
+
+def mask_resize(mask, width, height):
+
+    # Redimensionar la màscara sense crear valors intermedis
+    resized_mask = cv2.resize(
+        mask,
+        (width, height),
+        interpolation=cv2.INTER_NEAREST
+    )
+
+    return resized_mask
 
 def count_characters(text):
     count = 0
@@ -81,6 +185,23 @@ def validate_text(candidate, candidates, width, height):
         return False
     if confidence < 0.1:
         return False
+    
+    # APARTADO PARA PODER DETECTAR LOS TEXTOS QUE 
+    # Normalitzar el text detectat
+    clean_text = ""
+
+    for character in text.lower():
+        if character.isalnum():
+            clean_text += character
+
+    # Acceptar textos coneguts a la zona esquerra
+    if x_max < width * 0.30 and confidence >= 0.70:
+
+        if clean_text in ["cryut6", "comment"]:
+            return True
+
+        if clean_text == "01" and "/" in text:
+            return True
 
     # Acceptar textos amb confiança alta.
     if confidence >= 0.85 and count_characters(text) >= 3:
@@ -201,67 +322,62 @@ def detect_text(image):
     return detected_texts
 
 def create_green_mask(image):
-
-    height = image.shape[0]
-    width = image.shape[1]
-
-    # Convertir la imatge a HSV
-    hsv_image = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-
-    # Definir el rang de color verd turquesa
-    lower_green = np.array([75, 100, 60])
-    upper_green = np.array([95, 255, 255])
-
-    # Detectar els píxels de color verd
-    green_pixels = cv2.inRange(
-        hsv_image, lower_green, upper_green
-    )
-
-    # Buscar les regions de color verd
-    contours, hierarchy = cv2.findContours(
-        green_pixels,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE
-    )
-
-    # Crear una màscara buida
+    height, width = image.shape[:2]
     mask = np.zeros((height, width), dtype=np.uint8)
 
-    image_area = height * width
+    # El ScopeGuide apareix a la zona inferior esquerra.
+    y_start = int(height * 0.55)
+    x_end = int(width * 0.43)
+    region = image[y_start:, :x_end]
 
-    for contour in contours:
+    hsv = cv2.cvtColor(region, cv2.COLOR_BGR2HSV)
+    green = cv2.inRange(hsv, (80, 170, 100), (88, 255, 255))
 
-        # Obtenir el rectangle de la regió
-        x, y, w, h = cv2.boundingRect(contour)
+    # Buscar regions connectades de color turquesa.
+    number, labels, stats, centers = cv2.connectedComponentsWithStats(
+        green, connectivity=8
+    )
 
-        rectangle_area = w * h
+    for i in range(1, number):
+        x, y, w, h, area = stats[i]
 
-        # Calcular la proporció respecte a la imatge
-        area_proportion = rectangle_area / image_area
-
-        # Descartar regions massa petites
-        if area_proportion < 0.005:
+        # Comprovar les dimensions del rectangle.
+        if not (width * 0.15 <= w <= width * 0.40):
+            continue
+        if not (height * 0.13 <= h <= height * 0.40):
             continue
 
-        # Descartar regions massa grans
-        if area_proportion > 0.20:
+        proportion = (w * h) / (width * height)
+        if not (0.035 <= proportion <= 0.15):
             continue
 
-        # Obtenir els píxels del rectangle
-        region = green_pixels[y:y+h, x:x+w]
+        # La major part del rectangle ha de ser turquesa.
+        if area / (w * h) < 0.70:
+            continue
 
-        # Comptar els píxels verds
-        green_count = cv2.countNonZero(region)
-
-        # Calcular la proporció de píxels verds
-        green_proportion = green_count / rectangle_area
-
-        # Si el 75% és verd, marcar tot el rectangle
-        if green_proportion >= 0.75:
-
-            mask[y:y+h, x:x+w] = 255
+        y = y + y_start
+        mask[y:y+h, x:x+w] = 255
+        
+    # Ampliar la màscara per eliminar les vores del rectangle
+    kernel = np.ones((5, 5), dtype=np.uint8)
+    mask = cv2.dilate(mask, kernel, iterations=1)
 
     return mask
+
+def create_square_template(size):
+    # Crear un patró sintètic de tres quadrats, espai i tres quadrats.
+    height = 3 * size
+    width = int(round(9.7 * size))
+    template = np.zeros((height, width), dtype=np.float32)
+
+    positions = [0, 1.4, 2.8, 4.9, 6.3, 7.7]
+
+    for position in positions:
+        x = int(round((position + 0.5) * size))
+        template[size:2*size, x:x+size] = 1
+
+    return template
+
 
 def remove_green_box(image, mask):
 
@@ -370,36 +486,39 @@ def remove_black_borders(image, tissue_mask, valid_mask):
 
 # Crear la màscara sense modificar la imatge original.
 def create_text_mask(image):
-    detected_texts = detect_text(image)
 
-    height = image.shape[0]
-    width = image.shape[1]
-    mask = np.zeros((height, width), dtype=np.uint8)
-    gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    height, width = image.shape[:2]
 
-    for text in detected_texts:
-        x_min = text[0]
-        x_max = text[1]
-        y_min = text[2]
-        y_max = text[3]
+    # Detectar el text amb reconeixement
+    old_boxes = detect_text(image)
 
-        region = gray_image[y_min:y_max, x_min:x_max]
+    # Detectar el text sense reconeixement
+    detected_boxes = detect_text_boxes(image)
 
-        _, white_pixels = cv2.threshold(
-            region, 150, 255, cv2.THRESH_BINARY
-        )
+    new_boxes = []
 
-        # Acumular les deteccions de les regions solapades.
-        previous_mask = mask[y_min:y_max, x_min:x_max]
-        mask[y_min:y_max, x_min:x_max] = cv2.bitwise_or(
-            previous_mask, white_pixels
-        )
+    # Validar la posició i la mida dels textos
+    for box in detected_boxes:
 
-    kernel = np.ones((3, 3), dtype=np.uint8)
-    mask = cv2.dilate(mask, kernel, iterations=2)
+        if validate_box(box, width, height):
+            new_boxes.append(box)
+
+    # Detectar els quadrats blancs
+    square_mask = create_square_mask(image)
+
+    # Crear les dues màscares
+    old_mask = mask_from_boxes(
+        image, old_boxes, square_mask
+    )
+
+    new_mask = mask_from_boxes(
+        image, new_boxes, square_mask
+    )
+
+    # Acceptar les noves regions amb suport local
+    mask = supported_text_mask(old_mask, new_mask)
 
     return mask
-
 
 # Reconstruir només els píxels marcats a la màscara.
 def remove_text(image, mask=None):
@@ -411,3 +530,121 @@ def remove_text(image, mask=None):
 
     image = cv2.inpaint(image, mask, 3, cv2.INPAINT_TELEA)
     return image
+
+def preprocess_image(image, width, height):
+
+    # Detectar el camp de visió
+    tissue_mask = detect_tissue(image)
+
+    # Detectar els textos
+    text_mask = create_text_mask(image)
+
+    # Detectar el rectangle verd
+    green_mask = create_green_mask(image)
+
+    # Combinar totes les màscares
+    valid_mask = create_valid_mask(
+        tissue_mask,
+        text_mask,
+        green_mask
+    )
+
+    # Reconstruir els píxels del text
+    image_without_text = remove_text(
+        image, text_mask
+    )
+
+    # Eliminar el rectangle verd
+    image_without_green = remove_green_box(
+        image_without_text, green_mask
+    )
+
+    # Redimensionar la imatge
+    resized_image = image_resize(
+        image_without_green, width, height
+    )
+
+    # Redimensionar la màscara
+    resized_mask = mask_resize(
+        valid_mask, width, height
+    )
+
+    return resized_image, resized_mask
+
+def detect_text_boxes(image):
+    """Detectar caixes sense intentar llegir-ne el contingut."""
+    height, width = image.shape[:2]
+    mx, my = width // 2, height // 2
+    ox, oy = int(width * 0.1), int(height * 0.1)
+    regions = [(0, mx + ox, 0, my + oy), (mx - ox, width, 0, my + oy),
+               (0, mx + ox, my - oy, height), (mx - ox, width, my - oy, height)]
+    boxes = []
+    for xs, xe, ys, ye in regions:
+        part = image[ys:ye, xs:xe]
+        horizontal, free = reader.detect(
+            part, min_size=3, mag_ratio=3, text_threshold=0.5
+        )
+        local_boxes = list(horizontal[0])
+        for polygon in free[0]:
+            x, y, w, h = cv2.boundingRect(np.asarray(polygon, dtype=np.float32))
+            local_boxes.append([x, x + w, y, y + h])
+
+        for x1, x2, y1, y2 in local_boxes:
+            x1 = max(xs, xs + int(np.floor(x1)))
+            x2 = min(xe, xs + int(np.ceil(x2)))
+            y1 = max(ys, ys + int(np.floor(y1)))
+            y2 = min(ye, ys + int(np.ceil(y2)))
+            if x2 > x1 and y2 > y1:
+                boxes.append([x1, x2, y1, y2])
+    return boxes
+
+
+def validate_box(box, width, height):
+    """Hipòtesi experimental: text petit situat a la perifèria."""
+    x1, x2, y1, y2 = box
+    if x2 - x1 > width * 0.45 or y2 - y1 > height * 0.06:
+        return False
+    # No acceptar automàticament caixes del centre de la imatge.
+    return (x2 <= width * 0.30 or x1 >= width * 0.70
+            or y2 <= height * 0.15 or y1 >= height * 0.85)
+
+
+def mask_from_boxes(image, boxes, square_mask):
+    """Mateix llindar i dilatació que el preprocessament actual."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    mask = np.zeros(gray.shape, dtype=np.uint8)
+    for x1, x2, y1, y2 in boxes:
+        _, pixels = cv2.threshold(gray[y1:y2, x1:x2], 150, 255, cv2.THRESH_BINARY)
+        mask[y1:y2, x1:x2] = cv2.bitwise_or(mask[y1:y2, x1:x2], pixels)
+    mask = cv2.bitwise_or(mask, square_mask)
+    return cv2.dilate(mask, np.ones((3, 3), np.uint8), iterations=2)
+
+
+def supported_text_mask(old_mask, new_mask):
+    """Conservar A i afegir només regions de B amb suport proper d'A."""
+    height, width = old_mask.shape
+
+    # Crear una zona de suport al voltant del text ja acceptat.
+    kernel_width = max(1, round(width * 0.06)) | 1
+    kernel_height = max(1, round(height * 0.20)) | 1
+    kernel = cv2.getStructuringElement(
+        cv2.MORPH_RECT, (kernel_width, kernel_height)
+    )
+    support = cv2.dilate(old_mask, kernel)
+
+    # Separar les regions de la nova màscara.
+    number, labels, stats, centers = cv2.connectedComponentsWithStats(new_mask)
+    result = old_mask.copy()
+
+    for i in range(1, number):
+        x, y, w, h, area = stats[i]
+        component = labels[y:y+h, x:x+w] == i
+        support_region = support[y:y+h, x:x+w] > 0
+        overlap = np.count_nonzero(component & support_region)
+
+        # Acceptar la regió si almenys la meitat té suport.
+        if overlap >= area * 0.50:
+            region = result[y:y+h, x:x+w]
+            region[component] = 255
+
+    return result
