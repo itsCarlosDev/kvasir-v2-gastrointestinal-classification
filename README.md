@@ -21,7 +21,7 @@ El notebook d'instal·lació descarrega automàticament els datasets amb KaggleH
   <img src="docs/images/distribucio-classes.png" alt="Distribució de les vuit classes de Kvasir-v2" width="850">
 </p>
 
-*Figura 1. Distribució de les classes del conjunt de dades analitzat al [notebook 03](notebooks/03_deep_learning_cnn.ipynb).*
+*Figura 1. Distribució de les classes del conjunt de dades analitzat al [notebook 02](notebooks/02_deep_learning_cnn.ipynb).*
 
 ## Estructura i ordre d'execució
 
@@ -31,14 +31,12 @@ El notebook d'instal·lació descarrega automàticament els datasets amb KaggleH
 | [preProcessing.py](preProcessing.py) | Preprocessament d'imatges endoscòpiques i generació de màscares de píxels vàlids |
 | [00_instalation.ipynb](notebooks/00_instalation.ipynb) | Descàrrega, comprovació i preprocessament de les dades |
 | [01_exploration.ipynb](notebooks/01_exploration.ipynb) | Extracció de característiques, exploració, baseline i models de ML |
-| `notebooks/features_*.py` | Extractors de característiques utilitzats per ML |
-| [03_deep_learning_cnn.ipynb](notebooks/03_deep_learning_cnn.ipynb) | Anàlisi de les dades, particions i CNN amb imatges originals i preprocessades |
-| [05_resultats_i_conclusions.ipynb](notebooks/05_resultats_i_conclusions.ipynb) | Comparació amb prediccions alineades i conclusions |
+| [Extractors](notebooks/) | Extractors de característiques utilitzats per ML |
+| [02_deep_learning_cnn.ipynb](notebooks/02_deep_learning_cnn.ipynb) | Anàlisi de les dades, particions i CNN amb imatges originals i preprocessades |
+| [03_resultats_i_conclusions.ipynb](notebooks/03_resultats_i_conclusions.ipynb) | Comparació amb prediccions alineades i conclusions |
 | [splits/kvasir_v2_splits.csv](splits/kvasir_v2_splits.csv) | Manifest compartit amb identificadors, classes, hashes i particions |
-| `results/` | Historials, prediccions i resultats dels experiments |
-| [APC_Cas_Kaggle_2026_v2.ipynb](notebooks/APC_Cas_Kaggle_2026_v2.ipynb) | Enunciat docent de referència |
+| [results/](results/) | Historials, prediccions i resultats dels experiments |
 
-`02_models.ipynb` correspon a proves anteriors i no és necessari per al flux principal.
 
 ## 1. Instal·lació
 
@@ -177,12 +175,12 @@ print("OK: dades, màscares i particions")
 Executeu `01_exploration.ipynb` amb els fitxers d'extracció corresponents dins de `notebooks/`.
 
 - RGB, HSV i HLS descriuen el color; LBP descriu la textura local.
-- L'ampliació HOG descriu gradients orientats (324 valors per imatge, redimensionament a 128 × 128 amb padding, 9 orientacions). Quan estigui integrada, s'avaluen HOG i RGB + HOG, a més de les configuracions anteriors.
+- L'ampliació HOG descriu gradients orientats (324 valors per imatge, redimensionament a 128 × 128 amb padding, 9 orientacions). S'avaluen HOG i RGB + HOG, a més de les configuracions anteriors.
 - La baseline és DummyClassifier. Es comparen models com Random Forest, Extra Trees, HistGradientBoosting, KNN, SVM i regressió logística segons les configuracions del notebook.
 - L'escalat dels models que el necessiten s'inclou en pipelines; la cerca utilitza validació creuada estratificada i agrupada de cinc folds, amb llavor 42.
 - `FORCE_RECOMPUTE = False` permet aprofitar els CSV de característiques quan són compatibles. Canvieu-lo a `True` si canvien les imatges o els extractors i la memòria cau no és vàlida.
 
-**Important per a la reproducció de la comparació final:** la versió de ML anterior a la integració HOG busca hiperparàmetres amb train+val i avalua el seu model al test. Això és un protocol diferent del notebook 05. Per obtenir una comparació ML/DL honesta, la versió final de ML ha de fer la cerca només amb train, predir val amb l'estimador ajustat només a train i exportar aquestes prediccions. No executeu les cel·les d'avaluació del test de ML abans de seleccionar el guanyador global. Comproveu que el directori d'entrada correspon a `data/preprocessed/` (o a `data/raw/` si es fa explícitament l'experiment original); les versions antigues que recorren directament `data/` no són compatibles amb l'estructura actual.
+**Protocol de l'experiment.** El quadern 01 cerca hiperparàmetres amb train + validació i avalua la SVM al test. Per reproduir només la comparació exploratòria, genereu les característiques i atureu-vos abans de l'avaluació del test. El quadern 03 reutilitza la memòria cau d'HSV i LBP i reajusta la SVM amb train. La validació ja ha influït en la configuració escollida.
 
 ### Prova ràpida dels extractors
 
@@ -204,7 +202,7 @@ for fn in (extract_rgb_features, extract_hls_features,
     print(fn.__name__, len(values), "OK")
 ```
 
-Quan `features_hog.py` estigui integrat, executeu també:
+Per comprovar també l'extractor HOG:
 
 ```python
 from features_hog import extract_hog_features
@@ -218,7 +216,7 @@ El notebook ha de comprovar també l'alineació dels identificadors, les classes
 
 ## 4. Deep Learning
 
-Executeu `03_deep_learning_cnn.ipynb` després de la instal·lació. Reutilitza el manifest compartit, valida els hashes i entrena dues variants de la mateixa CNN petita: imatges originals i imatges preprocessades.
+Executeu `02_deep_learning_cnn.ipynb` després de la instal·lació. Reutilitza el manifest compartit, valida els hashes i entrena dues variants de la mateixa CNN petita: imatges originals i imatges preprocessades.
 
 Configuració: imatges RGB de 224 × 224 sense deformar la relació d'aspecte, padding negre, rotació de ±10 graus només a train, cinc èpoques, batch de 64, Adam amb learning rate de 0,001 i entropia creuada. La llavor és 42. CPU i CUDA poden produir petites diferències.
 
@@ -232,7 +230,7 @@ La cel·la d'exportació genera `results/prediccions_dl_val.csv` per a les dues 
   <img src="docs/images/mostra-train.png" alt="Mostra d'imatges de la partició d'entrenament" width="760">
 </p>
 
-*Figura 3. Mostra del conjunt d'entrenament després de les transformacions del notebook 03.*
+*Figura 3. Mostra del conjunt d'entrenament després de les transformacions del notebook 02.*
 
 <p align="center">
   <img src="docs/images/filtres-vores.png" alt="Exemple de filtres de vores verticals i horitzontals" width="760">
@@ -244,7 +242,7 @@ La cel·la d'exportació genera `results/prediccions_dl_val.csv` per a les dues 
   <img src="docs/images/filtres-cnn.png" alt="Filtres apresos i mapes d'activació de la primera capa convolucional" width="950">
 </p>
 
-*Figura 5. Filtres 3 × 3 apresos per la CNN preprocessada (fila superior) i mapes d'activació per a una imatge d'entrenament (fila inferior). Les figures 3–5 són sortides del [notebook 03](notebooks/03_deep_learning_cnn.ipynb), no mesures de rendiment.*
+*Figura 5. Filtres 3 × 3 apresos per la CNN preprocessada (fila superior) i mapes d'activació per a una imatge d'entrenament (fila inferior). Les figures 3–5 són sortides del [notebook 02](notebooks/02_deep_learning_cnn.ipynb), no mesures de rendiment.*
 
 ## 5. Comparació final i resultats
 
@@ -256,26 +254,34 @@ El manifest exclou duplicats exactes i imatges amb etiquetes contradictòries. D
 | Validació | 1.589 | Comparació final entre famílies de models |
 | Test | 1.636 | Avaluació del model seleccionat |
 
-Per a la comparació, el notebook 05 requereix `results/prediccions_ml_val.csv` i `results/prediccions_dl_val.csv`. Cada fitxer ha de contenir `model, mode, image_id, y_true, y_pred`; `mode` és `raw` o `preprocessed`. Cada combinació de model i mode ha de tenir exactament els identificadors i etiquetes de validació del manifest.
+### Comparació sobre les mateixes 1.589 imatges de validació
 
-Executeu primer la part de validació de ML i CNN; després `05_resultats_i_conclusions.ipynb`. Seleccioneu el model amb F1-macro de validació més alt (resoleu qualsevol empat abans de consultar el test). Només aleshores executeu l'avaluació del test del model guanyador al notebook corresponent. Exporteu `results/prediccions_final_test.csv` amb les columnes anteriors i `tipus` (`ML` o `DL`) i torneu a executar el notebook 05 per llegir els resultats. El notebook 05 no entrena models i indica explícitament si falten prediccions.
+El [quadern 03](notebooks/03_resultats_i_conclusions.ipynb) compara les [prediccions de la SVM](results/prediccions_ml_val_reajust.csv) amb les [prediccions de les CNN](results/prediccions_dl_val.csv). Per reproduir el càlcul a partir de les imatges, executeu primer l'extracció del quadern 01, després l'exportació de validació del 02 i finalment el 03.
 
-### Resultats registrats
+| Model | Imatges | Accuracy | F1-macro |
+| --- | --- | ---: | ---: |
+| SVM amb HSV + LBP | Preprocessades | 72,31 % | 71,92 % |
+| CNN petita | Preprocessades | 71,81 % | 71,80 % |
+| CNN petita | Originals | 70,74 % | 70,78 % |
 
-Resultats de validació de l'execució original de classe, documentats al notebook 03 (no són mètriques del test):
+El preprocessament millora el F1-macro de la CNN en 1,02 punts percentuals. La diferència de 0,12 punts entre la SVM i la CNN preprocessada és descriptiva perquè la cerca de la SVM ja havia utilitzat la validació.
 
-| Model | Accuracy | F1-macro |
-| --- | ---: | ---: |
-| CNN original | 70,93 % | 70,97 % |
-| CNN preprocessada | 71,93 % | 71,88 % |
+### Model seleccionat i abast del test
 
-En aquest experiment, el preprocessament millora el F1-macro de validació en 0,91 punts percentuals. No demostra que la millora es generalitzi a altres dades.
+El model final **de l'experiment clàssic** és la SVM amb HSV + LBP. Ajustada amb train + validació, va obtenir un **71,49 % de F1-macro** i un **71,52 % d'accuracy** al test. Es va consultar el test abans de triar entre famílies. No es va seleccionar un model final global ni es va avaluar la CNN al test.
 
-La comparació global de ML i DL, els resultats de HOG i les mètriques del test final s'han d'obtenir dels CSV i notebooks de l'execució definitiva. No es declara un model guanyador sense aquests resultats. A la revisió del repositori del 13/12/2026, els tres fitxers de prediccions finals encara no estaven disponibles a GitHub.
+En un [experiment separat](results/deep_learning/validation_results.csv), ResNet18 amb ajust fi sobre imatges preprocessades va registrar un F1 de **92,07 % en validació** a l'època 3. El resum només conté mètriques agregades. Sense prediccions individuals ni pesos de ResNet18 al repositori, no podem verificar l'alineació amb les 1.589 imatges ni incorporar-la a la taula anterior.
+
+### Limitacions i proper experiment
+
+- La CNN rep tota la imatge. La forma i la posició de les regions negres poden donar pistes sobre la classe. Cal comparar les prediccions amb i sense aquestes regions i mesurar el poder predictiu de les dimensions originals.
+- Cal explorar per classe les distribucions de color, textura i gradients amb les dades d'entrenament.
+- La validació encara millorava a la cinquena època. Cal ajustar la durada i la taxa d'aprenentatge dins de train, amb aturada anticipada.
+- Per comparar les famílies, cal fixar les configuracions amb train, seleccionar un únic model segons el F1-macro de validació i avaluar-lo una sola vegada en un conjunt independent encara no consultat.
 
 ### Verificació de les prediccions
 
-El notebook 05 incorpora asserts sobre identificadors únics, correspondència de les etiquetes reals amb el manifest, cobertura exacta de cada partició i classes de predicció vàlides. La prova següent comprova que els dos CSV de validació s'han generat i que cada model cobreix la mateixa partició:
+Aquesta comprovació es pot executar des de `notebooks/` amb els CSV del repositori, sense entrenar cap model.
 
 ```python
 from pathlib import Path
@@ -283,7 +289,7 @@ import pandas as pd
 root = Path.cwd().resolve().parent
 manifest = pd.read_csv(root / "splits/kvasir_v2_splits.csv")
 expected = manifest.loc[manifest.split == "val"].set_index("image_id")["class"]
-for name in ("prediccions_ml_val.csv", "prediccions_dl_val.csv"):
+for name in ("prediccions_ml_val_reajust.csv", "prediccions_dl_val.csv"):
     df = pd.read_csv(root / "results" / name)
     cols = ["model", "mode", "image_id", "y_true", "y_pred"]
     assert not df.empty and df[cols].notna().all().all(), name
@@ -296,15 +302,16 @@ for name in ("prediccions_ml_val.csv", "prediccions_dl_val.csv"):
     print(name, "OK")
 ```
 
-## Reproductibilitat, limitacions i entrega
+## Reproductibilitat i limitacions
 
 - Mantingueu la llavor 42 i el manifest compartit. No creeu particions independents per comparar models.
 - L'ajust d'escaladors i hiperparàmetres s'ha de limitar a train; l'augmentació només a train. No utilitzeu el test per seleccionar models.
 - El SHA-256 detecta duplicats exactes, però no necessàriament quasi duplicats o imatges recomprimides. No hi ha identificadors de pacient verificats, per la qual cosa no es garanteix independència per pacient.
 - El test de proves anteriors de ML ja es va consultar. La partició actual és una avaluació interna, no una validació externa independent.
 - Els resultats poden dependre del dispositiu, les versions de les llibreries, el padding i les característiques de captura. Es tracta d'un projecte acadèmic, no d'un sistema diagnòstic validat.
-- Abans del lliurament, comproveu des d'un clon net que les cel·les es poden executar en l'ordre indicat, conserveu els resultats reals, i verifiqueu que l'usuari docent `silvanasp` té accés al repositori si és privat.
 
 ## Autoria i ús d'IA
 
-Projecte de Carlos i François. L'historial de commits permet consultar les contribucions de cada membre. S'ha utilitzat ChatGPT com a suport per a la revisió i documentació del flux de reproducció i la preparació de comprovacions. Cal completar aquesta declaració amb les altres eines d'IA i els usos reals que hagin fet els membres de l'equip, tal com demana l'enunciat.
+Projecte de Carlos i François. L'historial de commits permet consultar les contribucions de cada membre.
+
+**Ús documentat d'IA.** ChatGPT ha donat suport a la revisió del flux de reproducció, la redacció de la documentació i la preparació de comprovacions. Després del lliurament, Codex ha revisat els enllaços del README, ha contrastat els identificadors i les etiquetes amb el manifest i ha recalculat l'accuracy i el F1-macro de validació a partir dels CSV. Aquesta revisió no ha modificat els pesos, les particions ni les prediccions.
